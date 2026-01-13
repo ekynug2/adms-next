@@ -1,192 +1,64 @@
-<p align="center">
-  <a href="https://aureuserp.com">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/aureuserp/temp-media/master/aureus-logo-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/aureuserp/temp-media/master/aureus-logo-light.png">
-      <img src="https://raw.githubusercontent.com/aureuserp/temp-media/master/aureus-logo-light.png" alt="AureusERP logo">
-    </picture>
-  </a>  
-</p>
+# Nuxt Dashboard Template
 
-<p align="center">
-<a href="https://packagist.org/packages/aureuserp/aureuserp"><img src="https://poser.pugx.org/aureuserp/aureuserp/d/total.svg" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/aureuserp/aureuserp"><img src="https://poser.pugx.org/aureuserp/aureuserp/v/stable.svg" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/aureuserp/aureuserp"><img src="https://poser.pugx.org/aureuserp/aureuserp/license.svg" alt="License"></a>
-</p>
+[![Nuxt UI](https://img.shields.io/badge/Made%20with-Nuxt%20UI-00DC82?logo=nuxt&labelColor=020420)](https://ui.nuxt.com)
 
-## Topics
+Get started with the Nuxt dashboard template with multiple pages, collapsible sidebar, keyboard shortcuts, light & dark mode, command palette and more, powered by [Nuxt UI](https://ui.nuxt.com).
 
-1. [Introduction](#introduction)
-2. [Requirements](#requirements)
-3. [Installation & Configuration](#installation-and-configuration)
-4. [License](#license)
-5. [Security Vulnerabilities](#security-vulnerabilities)
+- [Live demo](https://dashboard-template.nuxt.dev/)
+- [Documentation](https://ui.nuxt.com/docs/getting-started/installation/nuxt)
 
-### Introduction
+<a href="https://dashboard-template.nuxt.dev/" target="_blank">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://ui.nuxt.com/assets/templates/nuxt/dashboard-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://ui.nuxt.com/assets/templates/nuxt/dashboard-light.png">
+    <img alt="Nuxt Dashboard Template" src="https://ui.nuxt.com/assets/templates/nuxt/dashboard-light.png">
+  </picture>
+</a>
 
-Aureus ERP is a comprehensive, open-source Enterprise Resource Planning (ERP) solution designed for Small and Medium Enterprises (SMEs) and large-scale enterprises. Built on **[Laravel](https://laravel.com)**, the most popular PHP framework, and **[FilamentPHP](https://filamentphp.com)**, a dynamic resource management library, Aureus ERP offers an extensible and developer-friendly platform for managing every aspect of your business operations.
+> The dashboard template for Vue is on https://github.com/nuxt-ui-templates/dashboard-vue.
 
-**Key Features**
+## Quick Start
 
--   **Built with Laravel**: Leverages the robust and scalable features of Laravel, ensuring security, reliability, and flexibility for enterprise needs.
--   **Powered by FilamentPHP**: Incorporates FilamentPHP for intuitive resource management, modular forms, and dynamic admin panels.
--   **Highly Modular Design**: Enables seamless integration of custom modules for finance, HR, inventory, CRM, and more.
--   **Open-Source Solution**: Free to use, modify, and extend, fostering community-driven innovation and improvements.
--   **Scalable for Enterprises**: Built to handle complex business processes and workflows, making it suitable for growing organizations.
+```bash [Terminal]
+npm create nuxt@latest -- -t github:nuxt-ui-templates/dashboard
+```
 
-**Why Choose Aureus ERP?**
+## Deploy your own
 
--   **Modern Technology Stack**: Combines Laravel's backend strength with FilamentPHP's efficient frontend capabilities.
--   **Developer-Centric Design**: Offers clean code, modular architecture, and extensive documentation for custom development.
--   **User-Friendly Interface**: Features responsive and visually appealing designs with TailwindCSS.
--   **Scalable & Customizable**: Adapts to the unique requirements of businesses of all sizes.
--   **Community-Driven**: Backed by a thriving open-source community for support and innovation.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-name=dashboard&repository-url=https%3A%2F%2Fgithub.com%2Fnuxt-ui-templates%2Fdashboard&demo-image=https%3A%2F%2Fui.nuxt.com%2Fassets%2Ftemplates%2Fnuxt%2Fdashboard-dark.png&demo-url=https%3A%2F%2Fdashboard-template.nuxt.dev%2F&demo-title=Nuxt%20Dashboard%20Template&demo-description=A%20dashboard%20template%20with%20multi-column%20layout%20for%20building%20sophisticated%20admin%20interfaces.)
 
-### Requirements
+## Setup
 
-To run and develop Aureus ERP, ensure your environment meets the following requirements:
-
--   **PHP**: Version 8.2 or higher.
--   **Laravel**: Version 11.x, for leveraging the latest framework features and improvements.
--   **FilamentPHP**: Version 4.x, for a seamless and modern admin panel experience.
--   **Database**: MySQL 8.0+ or SQLite for database management.
--   **Composer**: Latest version, to manage PHP dependencies.
--   **Node.js & NPM**: Latest stable versions for compiling front-end assets.
--   **Server**: Apache/Nginx with required PHP extensions (e.g., OpenSSL, PDO, Mbstring, Tokenizer, XML, Ctype, JSON).
--   **Browser**: A modern browser (Chrome, Firefox, Edge) for accessing the admin panel.
-
-### Installation & Configuration
-
-Installing and setting up Aureus ERP is quick and straightforward. Follow the steps below to get started:
-
-1. **Run the Installation Command**  
-   Simply execute the following command in your terminal:
-
-    ```bash
-    php artisan erp:install
-    ```
-
-2. **What Happens During Installation**:
-
-    - **Migrations & Seeders**:
-        - All migrations and seeders from the core or base Laravel project are executed to set up the database schema and populate initial data.
-    - **Roles & Permissions**:
-        - The `Filament Shield` package automatically generates roles and permissions for the application.
-    - **Database Seeders**:
-        - Additional seeders are generated and executed to ensure the database is fully populated with the required default configurations.
-
-3. **Admin Account Setup**
-
-    - After the installation process, the command prompts you to provide **Admin Login Credentials** (email and password).
-    - These credentials are used to log in to the admin panel.
-
-4. **Installation Complete**  
-   Once the above steps are finished, the installation process is complete, and you can start using Aureus ERP.
-
-That’s it! With just one command, your Aureus ERP environment is ready to use.
-
-## Plugins
-
-AureusERP plugin are divided into two categories:
-
-### Core Plugin (System Plugin)
-
-These plugin are essential components of the system and are installed by default:
-
-| Module     | Description                                       |
-| ---------- | ------------------------------------------------- |
-| Analytics  | Business intelligence and reporting tools         |
-| Chatter    | Internal communication and collaboration platform |
-| Fields     | Customizable data structure management            |
-| Security   | Role-based access control and authentication      |
-| Support    | Help desk and documentation                       |
-| Table View | Customizable data presentation framework          |
-
-### Installable Plugin
-
-These plugin can be installed as needed to extend system functionality:
-
-| Module       | Description                                  |
-| ------------ | -------------------------------------------- |
-| Blogs        | Manage blogs                                 |
-| Accounts     | Financial accounting and reporting           |
-| Contacts     | Contact management for customers and vendors |
-| Employees    | Employees management                         |
-| Inventories  | Inventory and warehouse management           |
-| Invoices     | Invoice generation and management            |
-| Partners     | Partner relationship management              |
-| Payments     | Payment processing and tracking              |
-| Products     | Product catalog and management               |
-| Projects     | Project planning and management              |
-| Purchases    | Procurement and purchase order management    |
-| Recruitments | Applicant tracking and hiring                |
-| Sales        | Sales pipeline and opportunity management    |
-| Timeoffs     | Leave management and tracking                |
-| Timesheet    | Employee work hour tracking                  |
-| Website      | Website for customer                         |
-
-## Installation and Management
-
-### Installing a Plugin
-
-To install a plugin, use the following command syntax:
+Make sure to install the dependencies:
 
 ```bash
-php artisan <plugin-name>:install
+pnpm install
 ```
 
-For example, to install the Inventories plugin:
+## Development Server
+
+Start the development server on `http://localhost:3000`:
 
 ```bash
-php artisan inventories:install
+pnpm dev
 ```
 
-During installation, the system will check for dependencies and prompt you if there are any conflicts or prerequisites:
+## Production
 
-```
-This package products is already installed. What would you like to do? [Skip]:
-  [0] Reseed
-  [1] Skip
-  [2] Show Seeders
-```
-
-Options:
-
--   **Reseed**: Reinstall the plugin's seed data
--   **Skip**: Continue without modifying an already installed dependency
--   **Show Seeders**: Display the available data seeders for the plugin
-
-### Uninstalling a Plugin
-
-To remove a plugin, use the following command syntax:
+Build the application for production:
 
 ```bash
-php artisan <plugin-name>:uninstall
+pnpm build
 ```
 
-For example, to uninstall the Inventories plugin:
+Locally preview production build:
 
 ```bash
-php artisan inventories:uninstall
+pnpm preview
 ```
 
-## Module Dependencies
+Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
 
-Some plugins require other plugin to function properly. The system will automatically inform you of these dependencies during the installation process and guide you through installing any required components.
+## Renovate integration
 
-## Customization
-
-AureusERP is designed to be highly customizable, allowing you to:
-
--   Install only the plugin you need
--   Extend existing plugin with custom functionality
--   Create custom dashboards and reports
--   Define user roles and permissions
-
-### License
-
-Aureus ERP is a truly opensource ERP framework which will always be free under the MIT License.
-
-### Security Vulnerabilities
-
-Please don't disclose security vulnerabilities publicly. If you find any security vulnerability in Aureus ERP then please email us: support@webkul.com.
+Install [Renovate GitHub app](https://github.com/apps/renovate/installations/select_target) on your repository and you are good to go.

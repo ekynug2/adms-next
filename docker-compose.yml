@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:10.6
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    environment:
+      MYSQL_ROOT_PASSWORD: pi7890
+      MYSQL_DATABASE: hris-next_db
+      MYSQL_USER: hris-next_db_merdeka
+      MYSQL_PASSWORD: hris-next_merdeka-pi7890
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+volumes:
+  mariadb_data:
