@@ -1,0 +1,1 @@
+import{u as r}from"./-cSNULsL.js";import{aM as u,v as a}from"./CUioCWZI.js";const f=u((e,i)=>{const t=r();t.token||t.loadFromStorage();const o=["/auth/login","/auth/register"];if(!t.token&&!o.includes(e.path))return a("/auth/login");if(t.token&&o.includes(e.path))return a("/")});export{f as default};

@@ -1,0 +1,1 @@
+import{b8 as e,r as n,c as o,at as u}from"./CUioCWZI.js";function s(r){const t=e({dir:n("ltr")});return o(()=>r?.value||t.dir?.value||"ltr")}function i(r,t="reka"){return r||`${t}-${u?.()}`}export{i as a,s as u};

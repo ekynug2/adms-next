@@ -4,7 +4,8 @@ namespace App\Models;
 require_once __DIR__ . '/../core/Model.php';
 use Model;
 
-class Employee extends Model {
+class Employee extends Model
+{
     protected $table = 'employees';
     protected $fillable = [
         'nik',
@@ -15,18 +16,22 @@ class Employee extends Model {
         'hire_date',
         'position_id',
         'device_privilege',
-        'photo_path'
+        'photo_path',
+        'is_active'
     ];
 
-    public function position() {
+    public function position()
+    {
         return $this->belongsTo(\App\Models\Position::class, 'position_id');
     }
 
-    public function attendances() {
+    public function attendances()
+    {
         return $this->hasMany(\App\Models\Attendance::class, 'employee_id');
     }
 
-    public function bioTemplates() {
+    public function bioTemplates()
+    {
         return $this->hasMany(\App\Models\BioTemplate::class, 'employee_nik', 'nik');
     }
 }

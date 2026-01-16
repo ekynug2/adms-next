@@ -17,6 +17,15 @@ export interface Device {
     transaction_count?: number
     department_id?: number
     department?: Department
+    // ADMS Config
+    trans_times?: number       // jumlah transaksi terkirim
+    trans_interval?: number    // interval push (detik)
+    log_stamp?: number
+    op_stamp?: number
+    photo_stamp?: number
+    timezone?: string
+    realtime?: number
+    delay?: number
     created_at?: string
     updated_at?: string
 }
@@ -25,6 +34,7 @@ export interface Department {
     id: number
     name: string
     code?: string
+    description?: string
     parent_id?: number
     parent?: Department
     children?: Department[]
@@ -35,9 +45,12 @@ export interface Department {
 
 export interface Position {
     id: number
-    name: string
+    name?: string
+    title?: string           // new schema uses 'title'
     code?: string
     description?: string
+    department_id?: number
+    department?: Department
     employees?: Employee[]
     created_at?: string
     updated_at?: string
@@ -48,35 +61,60 @@ export interface Employee {
     nik: string
     first_name: string
     last_name?: string
+    is_active?: number
     date_of_birth?: string
     gender?: 'male' | 'female'
     hire_date?: string
     position_id?: number
+    supervisor_id?: number
     device_privilege?: number
     photo_path?: string
     position?: Position
+    supervisor?: Employee
     created_at?: string
     updated_at?: string
 }
 
+/**
+ * Raw Attendance Log - setiap punch dari device
+ */
 export interface Attendance {
     id: number
     employee_id: number
-    timestamp?: string
-    status?: 'check_in' | 'check_out'
-    verification_mode?: string
-    device_sn?: string
-    photo_path?: string
+    device_sn: string
+    log_time: string           // timestamp dari device (DATETIME)
+    status: 'in' | 'out' | 'unknown'
+    verify_method?: string     // fp / face / pin / card
+    raw_payload?: string       // payload mentah ADMS untuk debug
     employee?: Employee
     device?: Device
     created_at?: string
     updated_at?: string
 }
 
+/**
+ * Daily Attendance Summary - hasil dari grouping query
+ * Menghitung clock_in (MIN) dan clock_out (MAX) per employee per hari
+ */
+export interface AttendanceSummary {
+    employee_id: number
+    nik: string
+    first_name: string
+    last_name?: string
+    work_date: string          // YYYY-MM-DD
+    clock_in?: string          // MIN(log_time)
+    clock_out?: string         // MAX(log_time)
+    clock_in_time?: string     // TIME only (HH:MM:SS)
+    clock_out_time?: string    // TIME only (HH:MM:SS)
+    punch_count: number        // jumlah punch dalam sehari
+    employee?: Employee
+}
+
 export interface DeviceCommand {
     id: number
     device_sn: string
     content: string
+    commit_time?: string
     trans_time?: string
     return_value?: string
     device?: Device

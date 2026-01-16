@@ -21,13 +21,6 @@ const links = [[{
     open.value = false
   }
 }, {
-  label: 'Employees',
-  icon: 'i-lucide-users',
-  to: '/employees',
-  onSelect: () => {
-    open.value = false
-  }
-}, {
   label: 'Attendance',
   icon: 'i-lucide-calendar-check',
   to: '/attendance',
@@ -46,10 +39,18 @@ const links = [[{
     onSelect: () => {
       open.value = false
     }
-  }, {
+  },
+   {
     label: 'Positions',
     to: '/positions',
     icon: 'i-lucide-briefcase',
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: 'Employees',
+    icon: 'i-lucide-users',
+    to: '/employees',
     onSelect: () => {
       open.value = false
     }

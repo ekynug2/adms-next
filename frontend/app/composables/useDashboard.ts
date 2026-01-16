@@ -5,14 +5,14 @@ const _useDashboard = () => {
   const router = useRouter()
   const isNotificationsSlideoverOpen = ref(false)
 
-  defineShortcuts({
-    'g-h': () => router.push('/'),
-    'g-d': () => router.push('/devices'),
-    'g-e': () => router.push('/employees'),
-    'g-a': () => router.push('/attendance'),
-    'g-l': () => router.push('/audit-logs'),
-    'n': () => isNotificationsSlideoverOpen.value = !isNotificationsSlideoverOpen.value
-  })
+  //  defineShortcuts({
+  //    'g-h': () => router.push('/'),
+  //    'g-d': () => router.push('/devices'),
+  //    'g-e': () => router.push('/employees'),
+  //    'g-a': () => router.push('/attendance'),
+  //    'g-l': () => router.push('/audit-logs'),
+  //    'n': () => isNotificationsSlideoverOpen.value = !isNotificationsSlideoverOpen.value
+  //  })
 
   watch(() => route.fullPath, () => {
     isNotificationsSlideoverOpen.value = false

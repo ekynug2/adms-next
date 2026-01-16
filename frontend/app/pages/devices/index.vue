@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
-import type { Device } from '../../types/models.d.ts'
+import type { Device, Department } from '../../types/models' // Updated import
 import { getPaginationRowModel } from '@tanstack/table-core'
 import type { Row } from '@tanstack/table-core'
+import type { TableColumn } from '@nuxt/ui'
 
 const UButton = resolveComponent('UButton')
 const UBadge = resolveComponent('UBadge')
@@ -18,6 +18,7 @@ definePageMeta({ middleware: ['auth'] })
 // State
 const loading = ref(true)
 const devices = ref<Device[]>([])
+const departments = ref<Department[]>([])
 const searchQuery = ref('')
 const isAddModalOpen = ref(false)
 const isEditModalOpen = ref(false)
@@ -30,7 +31,12 @@ const form = reactive({
   sn: '',
   alias: '',
   ip_address: '',
-  department_id: undefined as number | undefined
+  department_id: undefined as number | undefined,
+  // Detailed Config
+  trans_times: '00:00;14:00',
+  trans_interval: 1,
+  timezone: '7', // Default to WIB (UTC+7)
+  realtime: true as boolean
 })
 
 // Fetch data
@@ -50,8 +56,30 @@ const fetchDevices = async () => {
   }
 }
 
-onMounted(() => {
+const fetchDepartments = async () => {
+    console.log('[DEBUG] fetchDepartments called')
+    try {
+        const result = await api.getDepartments()
+        console.log('[DEBUG] getDepartments result:', result)
+        departments.value = result
+    } catch (e) {
+        console.error('Failed to fetch departments', e)
+    }
+}
+
+// Transform departments for USelectMenu (needs label property)
+const departmentItems = computed(() => {
+    return departments.value.map(dept => ({
+        ...dept,
+        label: dept.name // USelectMenu expects 'label' field
+    }))
+})
+
+onMounted(async () => {
+  console.log('[DEBUG] onMounted running')
   fetchDevices()
+  await fetchDepartments()
+  console.log('[DEBUG] departments.value:', departments.value)
 })
 
 // Watch search
@@ -82,6 +110,7 @@ const getStatusColor = (status: string) => {
 
 // Table row actions
 function getRowItems(row: Row<Device>) {
+  const device = row.original
   return [
     {
       type: 'label',
@@ -91,7 +120,7 @@ function getRowItems(row: Row<Device>) {
       label: 'Copy SN',
       icon: 'i-lucide-copy',
       onSelect() {
-        navigator.clipboard.writeText(row.original.sn)
+        navigator.clipboard.writeText(device.sn)
         toast.add({
           title: 'Copied',
           description: 'Device SN copied to clipboard'
@@ -102,17 +131,83 @@ function getRowItems(row: Row<Device>) {
       type: 'separator'
     },
     {
-      label: 'Edit Device',
-      icon: 'i-lucide-edit',
+      label: 'View Details',
+      icon: 'i-lucide-eye',
       onSelect() {
-        openEditModal(row.original)
+        navigateTo(`/devices/${device.id}`)
       }
     },
     {
-      label: 'Send Command',
-      icon: 'i-lucide-terminal',
+      label: 'Edit Device',
+      icon: 'i-lucide-edit',
       onSelect() {
-        openCommandModal(row.original)
+        openEditModal(device)
+      }
+    },
+    {
+      type: 'separator'
+    },
+    {
+      type: 'label',
+      label: 'Device Commands'
+    },
+    {
+      label: 'Sync All Users',
+      icon: 'i-lucide-users',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'SYNC')
+      }
+    },
+    {
+      label: 'Upload Employees',
+      icon: 'i-lucide-upload',
+      onSelect() {
+        openUploadEmployeesModal(device)
+      }
+    },
+    {
+      label: 'Get Info',
+      icon: 'i-lucide-info',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'INFO')
+      }
+    },
+    {
+      label: 'Check/Sync',
+      icon: 'i-lucide-refresh-cw',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'CHECK')
+      }
+    },
+    {
+      label: 'Reboot',
+      icon: 'i-lucide-power',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'REBOOT')
+      }
+    },
+    {
+      type: 'separator'
+    },
+    {
+      label: 'Clear Attendance Log',
+      icon: 'i-lucide-eraser',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'CLEAR LOG')
+      }
+    },
+    {
+      label: 'Clear Attendance Photo',
+      icon: 'i-lucide-image-off',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'CLEAR PHOTO')
+      }
+    },
+    {
+      label: 'Unlock Door',
+      icon: 'i-lucide-lock-open',
+      onSelect() {
+        handleDeviceCommand(device.sn, 'AC_UNLOCK')
       }
     },
     {
@@ -123,57 +218,194 @@ function getRowItems(row: Row<Device>) {
       icon: 'i-lucide-trash',
       color: 'error',
       onSelect() {
-        openDeleteModal(row.original)
+        openDeleteModal(device)
       }
     }
   ]
 }
 
-// Command state
-const isCommandModalOpen = ref(false)
-const commandOptions = [
-  { label: 'Reboot Device', value: 'REBOOT' },
-  { label: 'Clear Attendance Log', value: 'CLEAR LOG' },
-  { label: 'Check Configuration', value: 'CHECK' },
-  { label: 'Get Device Info', value: 'INFO' },
-  { label: 'Unlock Door', value: 'AC_UNLOCK' },
-  { label: 'Alarm', value: 'AC_ALARM' },
-  { label: 'Custom Command', value: 'CUSTOM' }
-]
-const commandForm = reactive({
-  type: 'INFO',
-  custom: ''
-})
+// Upload Employees Modal state
+const isUploadEmployeesModalOpen = ref(false)
+const employees = ref<any[]>([])
+const selectedEmployees = ref<number[]>([])
+const loadingEmployees = ref(false)
 
-const openCommandModal = (device: Device) => {
-  selectedDevice.value = device
-  commandForm.type = 'INFO'
-  commandForm.custom = ''
-  isCommandModalOpen.value = true
+const fetchEmployees = async () => {
+    loadingEmployees.value = true
+    try {
+        employees.value = await api.getEmployees()
+    } catch (e) {
+        console.error('Failed to fetch employees', e)
+    } finally {
+        loadingEmployees.value = false
+    }
 }
 
-const handleSendCommand = async () => {
-    if (!selectedDevice.value) return
-    
-    let cmd = commandForm.type
-    if (cmd === 'CUSTOM') {
-        cmd = commandForm.custom
+const openUploadEmployeesModal = async (device: Device) => {
+    selectedDevice.value = device
+    selectedEmployees.value = []
+    isUploadEmployeesModalOpen.value = true
+    await fetchEmployees()
+}
+
+const toggleEmployee = (empId: number) => {
+    const idx = selectedEmployees.value.indexOf(empId)
+    if (idx >= 0) {
+        selectedEmployees.value.splice(idx, 1)
+    } else {
+        selectedEmployees.value.push(empId)
+    }
+}
+
+const handleUploadEmployees = async () => {
+    if (!selectedDevice.value || selectedEmployees.value.length === 0) {
+        toast.add({ title: 'No employees selected', color: 'warning' })
+        return
     }
     
     try {
-        await api.sendDeviceCommand(selectedDevice.value.sn, cmd)
+        for (const empId of selectedEmployees.value) {
+            await api.uploadUserToDevice(selectedDevice.value.sn, empId)
+        }
         toast.add({
-            title: 'Command Sent',
-            description: `Command ${cmd} queued for ${selectedDevice.value.sn}`,
+            title: 'Upload Started',
+            description: `${selectedEmployees.value.length} employee(s) queued for upload to ${selectedDevice.value.sn}`,
             color: 'success'
         })
-        isCommandModalOpen.value = false
+        isUploadEmployeesModalOpen.value = false
     } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to upload employees', color: 'error' })
+    }
+}
+
+const handleUploadAllEmployees = async () => {
+    if (!selectedDevice.value) return
+    
+    try {
+        await api.syncDevices([selectedDevice.value.sn])
         toast.add({
-            title: 'Error',
-            description: 'Failed to send command',
-            color: 'error'
+            title: 'Sync Started',
+            description: `All employees queued for upload to ${selectedDevice.value.sn}`,
+            color: 'success'
         })
+        isUploadEmployeesModalOpen.value = false
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to sync employees', color: 'error' })
+    }
+}
+
+// Single device command handler
+const handleDeviceCommand = async (deviceSn: string, command: string) => {
+    try {
+        if (command === 'SYNC') {
+            await api.syncDevices([deviceSn])
+        } else {
+            await api.sendBatchCommand([deviceSn], command)
+        }
+        toast.add({
+            title: 'Command Sent',
+            description: `${command} queued for ${deviceSn}`,
+            color: 'success'
+        })
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to send command', color: 'error' })
+    }
+}
+
+// Batch operations
+const getSelectedDeviceSns = (): string[] => {
+    const rows = table.value?.tableApi?.getFilteredSelectedRowModel().rows || []
+    return rows.map((r: any) => r.original.sn)
+}
+
+const handleBatchCommand = async (command: string) => {
+    const sns = getSelectedDeviceSns()
+    if (sns.length === 0) {
+        toast.add({ title: 'No devices selected', color: 'warning' })
+        return
+    }
+    
+    try {
+        await api.sendBatchCommand(sns, command)
+        toast.add({
+            title: 'Batch Command Sent',
+            description: `${command} queued for ${sns.length} device(s)`,
+            color: 'success'
+        })
+        rowSelection.value = {}
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to send batch command', color: 'error' })
+    }
+}
+
+const handleBatchSync = async () => {
+    const sns = getSelectedDeviceSns()
+    if (sns.length === 0) {
+        toast.add({ title: 'No devices selected', color: 'warning' })
+        return
+    }
+    
+    try {
+        await api.syncDevices(sns)
+        toast.add({
+            title: 'Sync Started',
+            description: `Sync commands created for ${sns.length} device(s)`,
+            color: 'success'
+        })
+        rowSelection.value = {}
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to sync devices', color: 'error' })
+    }
+}
+
+const handleBatchUploadEmployees = async () => {
+    const sns = getSelectedDeviceSns()
+    if (sns.length === 0) {
+        toast.add({ title: 'No devices selected', color: 'warning' })
+        return
+    }
+    // For batch upload, just sync all employees to all selected devices
+    try {
+        await api.syncDevices(sns)
+        toast.add({
+            title: 'Batch Upload Started',
+            description: `All employees queued for upload to ${sns.length} device(s)`,
+            color: 'success'
+        })
+        rowSelection.value = {}
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to upload employees', color: 'error' })
+    }
+}
+
+const handleBatchDelete = async () => {
+    const rows = table.value?.tableApi?.getFilteredSelectedRowModel().rows || []
+    if (rows.length === 0) {
+        toast.add({ title: 'No devices selected', color: 'warning' })
+        return
+    }
+
+    if (!confirm(`Are you sure you want to delete ${rows.length} devices? This action cannot be undone.`)) {
+        return
+    }
+    
+    try {
+        // Sequentially delete devices
+        // Ideally backend should support batch delete, but loop is fine for now
+        for (const row of rows) {
+            await api.deleteDevice(row.original.id)
+        }
+
+        toast.add({
+            title: 'Batch Delete Success',
+            description: `Deleted ${rows.length} devices`,
+            color: 'success'
+        })
+        rowSelection.value = {}
+        fetchDevices()
+    } catch (error) {
+        toast.add({ title: 'Error', description: 'Failed to delete some devices', color: 'error' })
+        fetchDevices() // Refresh to see what's left
     }
 }
 
@@ -284,6 +516,10 @@ const openAddModal = () => {
   form.alias = ''
   form.ip_address = ''
   form.department_id = undefined
+  form.trans_times = '00:00;14:00'
+  form.trans_interval = 1
+  form.timezone = '7' // Default to WIB (Indonesia Western Time UTC+7)
+  form.realtime = true
   isAddModalOpen.value = true
 }
 
@@ -293,6 +529,10 @@ const openEditModal = (device: Device) => {
   form.alias = device.alias || ''
   form.ip_address = device.ip_address || ''
   form.department_id = device.department_id
+  form.trans_times = device.trans_times || '00:00;14:00'
+  form.trans_interval = device.trans_interval || 1
+  form.timezone = device.timezone || '7'
+  form.realtime = Boolean(device.realtime) // Convert 0/1/undefined to boolean
   isEditModalOpen.value = true
 }
 
@@ -304,7 +544,11 @@ const openDeleteModal = (device: Device) => {
 // CRUD handlers
 const handleAdd = async () => {
   try {
-    await api.createDevice(form)
+    const payload = {
+      ...form,
+      realtime: form.realtime ? 1 : 0 // Convert boolean to number for API
+    }
+    await api.createDevice(payload)
     toast.add({
       title: 'Success',
       description: 'Device created successfully',
@@ -324,7 +568,11 @@ const handleAdd = async () => {
 const handleEdit = async () => {
   if (!selectedDevice.value) return
   try {
-    await api.updateDevice(selectedDevice.value.id, form)
+    const payload = {
+      ...form,
+      realtime: form.realtime ? 1 : 0 // Convert boolean to number for API
+    }
+    await api.updateDevice(selectedDevice.value.id, payload)
     toast.add({
       title: 'Success',
       description: 'Device updated successfully',
@@ -391,19 +639,38 @@ const handleDelete = async () => {
         />
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <UButton
-            v-if="table?.tableApi?.getFilteredSelectedRowModel().rows.length"
-            label="Delete Selected"
-            color="error"
-            variant="subtle"
-            icon="i-lucide-trash"
-          >
-            <template #trailing>
-              <UKbd>
-                {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}
-              </UKbd>
-            </template>
-          </UButton>
+          <!-- Batch Operations -->
+          <template v-if="table?.tableApi?.getFilteredSelectedRowModel().rows.length">
+            <UDropdownMenu :items="[
+              [{ label: 'Upload All Employees', icon: 'i-lucide-upload', onSelect: () => handleBatchUploadEmployees() }],
+              [{ label: 'Sync All Users', icon: 'i-lucide-users', onSelect: () => handleBatchSync() }],
+              [{ label: 'Reboot', icon: 'i-lucide-power', onSelect: () => handleBatchCommand('REBOOT') }],
+              [{ label: 'Check/Sync', icon: 'i-lucide-refresh-cw', onSelect: () => handleBatchCommand('CHECK') }],
+              [{ label: 'Get Info', icon: 'i-lucide-info', onSelect: () => handleBatchCommand('INFO') }],
+              [{ label: 'Clear Log', icon: 'i-lucide-eraser', onSelect: () => handleBatchCommand('CLEAR LOG') }],
+              [{ label: 'Clear Photo', icon: 'i-lucide-image-off', onSelect: () => handleBatchCommand('CLEAR PHOTO') }],
+              [{ label: 'Unlock Door', icon: 'i-lucide-lock-open', onSelect: () => handleBatchCommand('AC_UNLOCK') }]
+            ]">
+              <UButton
+                label="Batch Actions"
+                color="primary"
+                variant="soft"
+                icon="i-lucide-layers"
+              >
+                <template #trailing>
+                  <UKbd>{{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}</UKbd>
+                </template>
+              </UButton>
+            </UDropdownMenu>
+            
+            <UButton
+              label="Delete"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-trash"
+              @click="handleBatchDelete"
+            />
+          </template>
         </div>
       </div>
 
@@ -471,9 +738,43 @@ const handleDelete = async () => {
             <UInput v-model="form.alias" placeholder="Enter device alias" />
           </UFormField>
 
+          <UFormField label="Department">
+             <USelectMenu
+                v-model="form.department_id"
+                :items="departmentItems"
+                value-key="id"
+                placeholder="Select Department"
+             />
+          </UFormField>
+
           <UFormField label="IP Address">
             <UInput v-model="form.ip_address" placeholder="192.168.1.x" />
           </UFormField>
+
+          <UDivider label="ADMS Configuration" />
+
+          <div class="grid grid-cols-2 gap-4">
+             <UFormField label="Trans Interval (min)">
+                <UInput v-model="form.trans_interval" type="number" />
+             </UFormField>
+            
+             <UFormField label="Realtime">
+                <div class="flex items-center gap-3 pt-2">
+                   <USwitch v-model="form.realtime" />
+                   <span class="text-sm text-muted">{{ form.realtime ? 'Active' : 'Inactive' }}</span>
+                </div>
+             </UFormField>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+             <UFormField label="Trans Times">
+                <UInput v-model="form.trans_times" placeholder="00:00;14:00" />
+             </UFormField>
+             
+             <UFormField label="Timezone (UTC offset)">
+                <UInput v-model="form.timezone" placeholder="7" />
+             </UFormField>
+          </div>
         </div>
 
         <template #footer>
@@ -520,9 +821,43 @@ const handleDelete = async () => {
             <UInput v-model="form.alias" placeholder="Enter device alias" />
           </UFormField>
 
+          <UFormField label="Department">
+             <USelectMenu
+                v-model="form.department_id"
+                :items="departmentItems"
+                value-key="id"
+                placeholder="Select Department"
+             />
+          </UFormField>
+
           <UFormField label="IP Address">
             <UInput v-model="form.ip_address" placeholder="192.168.1.x" />
           </UFormField>
+
+          <UDivider label="ADMS Configuration" />
+
+          <div class="grid grid-cols-2 gap-4">
+             <UFormField label="Trans Interval (min)">
+                <UInput v-model="form.trans_interval" type="number" />
+             </UFormField>
+            
+             <UFormField label="Realtime">
+                <div class="flex items-center gap-3 pt-2">
+                   <USwitch v-model="form.realtime" />
+                   <span class="text-sm text-muted">{{ form.realtime ? 'Active' : 'Inactive' }}</span>
+                </div>
+             </UFormField>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+             <UFormField label="Trans Times">
+                <UInput v-model="form.trans_times" placeholder="00:00;14:00" />
+             </UFormField>
+             
+             <UFormField label="Timezone (UTC offset)">
+                <UInput v-model="form.timezone" placeholder="7" />
+             </UFormField>
+          </div>
         </div>
 
         <template #footer>
@@ -544,35 +879,69 @@ const handleDelete = async () => {
     </template>
   </UModal>
 
-  <!-- Command Modal -->
-  <UModal v-model:open="isCommandModalOpen">
+  <!-- Upload Employees Modal -->
+  <UModal v-model:open="isUploadEmployeesModalOpen">
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center gap-3">
             <div class="p-2 bg-primary/10 rounded-full">
-              <UIcon name="i-lucide-terminal" class="w-5 h-5 text-primary" />
+              <UIcon name="i-lucide-upload" class="w-5 h-5 text-primary" />
             </div>
-            <h3 class="text-lg font-semibold">Send Command</h3>
+            <h3 class="text-lg font-semibold">Upload Employees</h3>
           </div>
         </template>
 
         <p class="text-sm text-center text-muted mb-4">
-            Sending command to <strong>{{ selectedDevice?.sn }}</strong>. The device will execute this command on the next heartbeat.
+            Upload employees to device <strong>{{ selectedDevice?.sn }}</strong>. 
+            Select specific employees or upload all at once.
         </p>
 
         <div class="space-y-4">
-          <UFormField label="Command Type">
-            <USelect
-              v-model="commandForm.type"
-              :options="commandOptions"
-              placeholder="Select a command"
+          <!-- Quick Actions -->
+          <div class="flex gap-2">
+            <UButton
+              label="Upload All Employees"
+              icon="i-lucide-users"
+              color="primary"
+              variant="soft"
+              class="flex-1"
+              @click="handleUploadAllEmployees"
             />
-          </UFormField>
+          </div>
 
-          <UFormField v-if="commandForm.type === 'CUSTOM'" label="Custom Command">
-             <UInput v-model="commandForm.custom" placeholder="e.g. DATA QUERY ATTLOG" />
-          </UFormField>
+          <UDivider label="Or select specific employees" />
+
+          <!-- Employee List -->
+          <div v-if="loadingEmployees" class="flex items-center justify-center py-8">
+            <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-muted" />
+          </div>
+          
+          <div v-else class="max-h-64 overflow-y-auto border border-default rounded-lg">
+            <div
+              v-for="emp in employees"
+              :key="emp.id"
+              class="flex items-center gap-3 p-3 border-b border-default last:border-b-0 hover:bg-elevated/50 cursor-pointer"
+              @click="toggleEmployee(emp.id)"
+            >
+              <UCheckbox 
+                :model-value="selectedEmployees.includes(emp.id)"
+                @click.stop
+                @update:model-value="toggleEmployee(emp.id)"
+              />
+              <div class="flex-1">
+                <p class="font-medium">{{ emp.first_name }} {{ emp.last_name }}</p>
+                <p class="text-sm text-muted">NIK: {{ emp.nik }}</p>
+              </div>
+            </div>
+            <div v-if="employees.length === 0" class="p-4 text-center text-muted">
+              No employees found
+            </div>
+          </div>
+
+          <p v-if="selectedEmployees.length > 0" class="text-sm text-primary text-center">
+            {{ selectedEmployees.length }} employee(s) selected
+          </p>
         </div>
 
         <template #footer>
@@ -581,13 +950,14 @@ const handleDelete = async () => {
               label="Cancel"
               color="neutral"
               variant="outline"
-              @click="isCommandModalOpen = false"
+              @click="isUploadEmployeesModalOpen = false"
             />
             <UButton
-              label="Send Command"
+              label="Upload Selected"
               color="primary"
-              icon="i-lucide-send"
-              @click="handleSendCommand"
+              icon="i-lucide-upload"
+              :disabled="selectedEmployees.length === 0"
+              @click="handleUploadEmployees"
             />
           </div>
         </template>

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import type { Attendance, Employee } from '~/types/models'
+import type { AttendanceSummary, Employee } from '~/types/models'
 import { getPaginationRowModel } from '@tanstack/table-core'
 
 const UAvatar = resolveComponent('UAvatar')
-const UButton = resolveComponent('UButton')
 const UBadge = resolveComponent('UBadge')
 
 const toast = useToast()
@@ -16,7 +15,7 @@ definePageMeta({ middleware: ['auth'] })
 
 // State
 const loading = ref(true)
-const attendances = ref<Attendance[]>([])
+const attendances = ref<AttendanceSummary[]>([])
 const employees = ref<Employee[]>([])
 
 // Filters
@@ -26,28 +25,37 @@ const dateTo = ref('')
 const selectedEmployeeId = ref<number | undefined>(
   route.query.employee_id ? Number(route.query.employee_id) : undefined
 )
-const statusFilter = ref('all')
 
 // Set default dates to today
-onMounted(() => {
+onMounted(async () => {
   const today = new Date()
-  const formattedDate = today.toISOString().split('T')[0]
+  // gunakan tanggal lokal (bukan UTC) supaya filter date_from/date_to akurat
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const formattedDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+
   dateFrom.value = formattedDate
   dateTo.value = formattedDate
-  
-  fetchEmployees()
-  fetchAttendances()
+
+  await fetchEmployees()
+  await fetchAttendances()
 })
 
-// Fetch data
+// Fetch data - now returns attendance summaries (grouped by employee + date)
 const fetchAttendances = async () => {
   loading.value = true
   try {
-    attendances.value = await api.getAttendances({
-      search: searchQuery.value,
+    const res = await api.getAttendanceSummaries({
       date_from: dateFrom.value,
       date_to: dateTo.value,
       employee_id: selectedEmployeeId.value
+    })
+
+    // Safety filter: pastikan UI hanya menampilkan tanggal yang dipilih
+    const from = toYmd(dateFrom.value)
+    const to = toYmd(dateTo.value)
+    attendances.value = (res || []).filter((a: any) => {
+      const d = toYmd(a?.work_date ?? a?.date)
+      return isBetweenYmd(d, from, to)
     })
   } catch (error) {
     console.error('Failed to fetch attendances:', error)
@@ -70,135 +78,210 @@ const fetchEmployees = async () => {
 }
 
 // Watch filters
-watch([searchQuery, dateFrom, dateTo, selectedEmployeeId, statusFilter], () => {
+watch([searchQuery, dateFrom, dateTo, selectedEmployeeId], () => {
+  // jangan fetch kalau tanggal belum siap
+  if (!dateFrom.value || !dateTo.value) return
   fetchAttendances()
 })
 
-// Status options
-const statusOptions = [
-  { label: 'All', value: 'all' },
-  { label: 'Check In', value: 'check_in' },
-  { label: 'Check Out', value: 'check_out' },
-  { label: 'Break Start', value: 'break_start' },
-  { label: 'Break End', value: 'break_end' }
-]
-
-const getStatusColor = (status?: string) => {
-  switch (status) {
-    case 'check_in': return 'success'
-    case 'check_out': return 'info'
-    case 'break_start': return 'warning'
-    case 'break_end': return 'neutral'
-    default: return 'neutral'
-  }
-}
-
-const getStatusLabel = (status?: string) => {
-  return status?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) || '-'
-}
-
-const getVerificationIcon = (mode?: string) => {
-  switch (mode?.toLowerCase()) {
+const getVerifyIcon = (method?: string) => {
+  switch (method?.toLowerCase()) {
     case 'fp':
     case 'fingerprint': return 'i-lucide-fingerprint'
     case 'face': return 'i-lucide-scan-face'
     case 'card': return 'i-lucide-credit-card'
-    case 'pwd':
+    case 'pin':
     case 'password': return 'i-lucide-key'
     default: return 'i-lucide-help-circle'
   }
 }
 
-// Table columns
-const columns: TableColumn<Attendance>[] = [
+// Format time from HH:MM:SS to HH:MM
+const formatTime = (time?: string) => {
+  if (!time) return '-'
+  return time.substring(0, 5)
+}
+
+// Normalize date string to YYYY-MM-DD
+const toYmd = (d?: string) => {
+  if (!d) return ''
+  // if already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d
+  const dt = new Date(d)
+  if (Number.isNaN(dt.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`
+}
+
+const isBetweenYmd = (d: string, from: string, to: string) => {
+  if (!d || !from || !to) return true
+  return d >= from && d <= to
+}
+
+// Calculate duration between clock_in and clock_out
+const calculateDuration = (clockIn?: string, clockOut?: string) => {
+  if (!clockIn || !clockOut) return null
+
+  const inParts = clockIn.split(':').map(Number)
+  const outParts = clockOut.split(':').map(Number)
+  const inH = inParts[0] ?? 0
+  const inM = inParts[1] ?? 0
+  const outH = outParts[0] ?? 0
+  const outM = outParts[1] ?? 0
+
+  const inMinutes = inH * 60 + inM
+  const outMinutes = outH * 60 + outM
+  const duration = outMinutes - inMinutes
+
+  if (duration < 0) return null
+
+  const hours = Math.floor(duration / 60)
+  const minutes = duration % 60
+
+  return { hours, minutes, total: duration }
+}
+
+// Table columns - now for AttendanceSummary (grouped data)
+const columns: TableColumn<AttendanceSummary>[] = [
   {
     id: 'employee',
     header: 'Employee',
     cell: ({ row }) => {
-      const employee = row.original.employee
-      if (!employee) return '-'
-      
-      const fullName = `${employee.first_name} ${employee.last_name || ''}`.trim()
-      const initials = fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-      
+      const data: any = row.original || {}
+
+      // API bisa mengembalikan field employee flat (first_name/last_name/nik)
+      // atau nested object (employee: {...}) atau hanya employee_id.
+      const nested = data.employee || data.Employee || data.user || data.User || null
+
+      const toNum = (v: any): number | undefined => {
+        if (v === null || v === undefined || v === '') return undefined
+        const n = typeof v === 'number' ? v : Number(v)
+        return Number.isFinite(n) ? n : undefined
+      }
+
+      // dukung berbagai nama field id dari backend
+      const employeeId: number | undefined =
+        toNum(nested?.id) ??
+        toNum(data.employee_id) ??
+        toNum(data.employeeId) ??
+        toNum(data.user_id) ??
+        toNum(data.userId) ??
+        toNum(data.uid) ??
+        toNum(data.user_uid) ??
+        toNum(data.userUid)
+
+      // beberapa sistem (ADMS/ZKTeco) pakai pin / work_code sebagai identifier
+      const pin: string | undefined =
+        (nested?.pin ?? nested?.PIN ?? data.pin ?? data.PIN ?? data.user_pin ?? data.userPin ?? data.work_code ?? data.workCode) ??
+        undefined
+
+      const nik: string | undefined =
+        (nested?.nik ?? data.nik) ??
+        undefined
+
+      // coba resolve employee dari list employees dengan banyak kemungkinan key
+      const resolved = employees.value.find((e: any) => {
+        const eId = toNum(e?.id ?? e?.employee_id ?? e?.employeeId ?? e?.user_id ?? e?.userId ?? e?.uid)
+        if (employeeId !== undefined && eId !== undefined && eId === employeeId) return true
+        if (pin && (String(e?.pin ?? e?.work_code ?? e?.workCode ?? e?.nik) === String(pin))) return true
+        if (nik && (String(e?.nik) === String(nik))) return true
+        return false
+      })
+
+      const first_name = nested?.first_name ?? nested?.firstname ?? data.first_name ?? data.firstname ?? resolved?.first_name
+      const last_name = nested?.last_name ?? nested?.lastname ?? data.last_name ?? data.lastname ?? resolved?.last_name
+
+      // Jika masih tidak ketemu, tampilkan Unknown Employee (orphaned record)
+      if (!first_name) return ''
+
+      const fullName = `${first_name} ${last_name || ''}`.trim()
+      const initials = fullName
+        .split(' ')
+        .filter(Boolean)
+        .map((n: string) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2)
+
       return h('div', { class: 'flex items-center gap-3' }, [
         h(UAvatar, {
-          src: employee.photo_path ? `/storage/${employee.photo_path}` : undefined,
-          alt: fullName,
           text: initials,
           size: 'sm'
         }),
         h('div', {}, [
           h('p', { class: 'font-medium text-highlighted' }, fullName),
-          h('p', { class: 'text-xs text-muted font-mono' }, employee.nik)
+          h('p', { class: 'text-xs text-muted font-mono' }, nik || pin || `ID: ${employeeId || '?'}`)
         ])
       ])
     }
   },
   {
-    accessorKey: 'timestamp',
-    header: 'Date & Time',
+    accessorKey: 'work_date',
+    header: 'Date',
     cell: ({ row }) => {
-      if (!row.original.timestamp) return '-'
-      const date = new Date(row.original.timestamp)
-      return h('div', {}, [
-        h('p', { class: 'font-medium' }, date.toLocaleDateString('id-ID', {
-          weekday: 'short',
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric'
-        })),
-        h('p', { class: 'text-sm text-muted' }, date.toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit'
-        }))
-      ])
+      const dateStr = row.original.work_date
+      if (!dateStr) return ''
+      const date = new Date(dateStr)
+      return h('p', { class: 'font-medium' }, date.toLocaleDateString('id-ID', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      }))
     }
   },
   {
-    accessorKey: 'status',
-    header: 'Status',
+    id: 'clock_in',
+    header: 'Clock In',
     cell: ({ row }) => {
+      const time = row.original.clock_in_time || row.original.clock_in
+      if (!time) return ''
       return h(UBadge, {
         variant: 'subtle',
-        color: getStatusColor(row.original.status)
-      }, () => getStatusLabel(row.original.status))
+        color: 'success',
+        class: 'font-mono'
+      }, () => formatTime(time))
     }
   },
   {
-    accessorKey: 'verification_mode',
-    header: 'Verification',
+    id: 'clock_out',
+    header: 'Clock Out',
     cell: ({ row }) => {
-      const mode = row.original.verification_mode
-      return h('div', { class: 'flex items-center gap-2' }, [
-        h('UIcon', { 
-          name: getVerificationIcon(mode),
-          class: 'w-4 h-4 text-muted'
-        }),
-        h('span', { class: 'capitalize' }, mode || '-')
-      ])
+      const time = row.original.clock_out_time || row.original.clock_out
+      if (!time) return ''
+      return h(UBadge, {
+        variant: 'subtle',
+        color: 'info',
+        class: 'font-mono'
+      }, () => formatTime(time))
     }
   },
   {
-    accessorKey: 'device_sn',
-    header: 'Device',
-    cell: ({ row }) => h('span', { class: 'font-mono text-sm' }, row.original.device_sn || '-')
+    id: 'duration',
+    header: 'Duration',
+    cell: ({ row }) => {
+      const inTime = row.original.clock_in_time || row.original.clock_in
+      const outTime = row.original.clock_out_time || row.original.clock_out
+      const duration = calculateDuration(inTime, outTime)
+
+      if (!duration) return ''
+
+      return h('span', { class: 'font-medium text-primary' },
+        `${duration.hours}h ${duration.minutes}m`)
+    }
   },
   {
-    id: 'photo',
-    header: 'Photo',
+    accessorKey: 'punch_count',
+    header: 'Punches',
     cell: ({ row }) => {
-      if (!row.original.photo_path) {
-        return h('span', { class: 'text-muted' }, 'No photo')
-      }
-      return h(UButton, {
-        icon: 'i-lucide-image',
-        variant: 'ghost',
-        size: 'xs',
-        color: 'neutral',
-        label: 'View'
-      })
+      const count = row.original?.punch_count
+
+      if (count === undefined) return ''
+
+      return h(UBadge, {
+        variant: 'subtle',
+        color: count > 2 ? 'warning' : 'neutral'
+      }, () => `${count}x`)
     }
   }
 ]
@@ -221,13 +304,13 @@ const employeeOptions = computed(() => [
 // Stats
 const stats = computed(() => {
   const total = attendances.value.length
-  const checkIn = attendances.value.filter(a => a.status === 'check_in').length
-  const checkOut = attendances.value.filter(a => a.status === 'check_out').length
-  
+  const completed = attendances.value.filter(a => a.clock_in && a.clock_out).length
+  const inProgress = attendances.value.filter(a => a.clock_in && !a.clock_out).length
+
   return {
     total,
-    checkIn,
-    checkOut
+    completed,
+    inProgress
   }
 })
 
@@ -244,7 +327,7 @@ const handleExport = () => {
 <template>
   <UDashboardPanel id="attendance">
     <template #header>
-      <UDashboardNavbar title="Attendance Logs">
+      <UDashboardNavbar title="Attendance Summary">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -279,23 +362,23 @@ const handleExport = () => {
         <UCard>
           <div class="flex items-center gap-4">
             <div class="p-3 bg-success/10 rounded-lg">
-              <UIcon name="i-lucide-log-in" class="w-6 h-6 text-success" />
+              <UIcon name="i-lucide-check-circle" class="w-6 h-6 text-success" />
             </div>
             <div>
-              <p class="text-sm text-muted">Check In</p>
-              <p class="text-2xl font-bold">{{ stats.checkIn }}</p>
+              <p class="text-sm text-muted">Completed</p>
+              <p class="text-2xl font-bold">{{ stats.completed }}</p>
             </div>
           </div>
         </UCard>
 
         <UCard>
           <div class="flex items-center gap-4">
-            <div class="p-3 bg-info/10 rounded-lg">
-              <UIcon name="i-lucide-log-out" class="w-6 h-6 text-info" />
+            <div class="p-3 bg-warning/10 rounded-lg">
+              <UIcon name="i-lucide-clock" class="w-6 h-6 text-warning" />
             </div>
             <div>
-              <p class="text-sm text-muted">Check Out</p>
-              <p class="text-2xl font-bold">{{ stats.checkOut }}</p>
+              <p class="text-sm text-muted">In Progress</p>
+              <p class="text-2xl font-bold">{{ stats.inProgress }}</p>
             </div>
           </div>
         </UCard>
@@ -304,16 +387,10 @@ const handleExport = () => {
       <!-- Filters -->
       <div class="flex flex-wrap items-center gap-3 mb-4">
         <UInput
-          v-model="searchQuery"
-          class="max-w-xs"
-          icon="i-lucide-search"
-          placeholder="Search by name or NIK..."
-        />
-
-        <UInput
           v-model="dateFrom"
           type="date"
           class="w-40"
+          placeholder="From"
         />
 
         <span class="text-muted">to</span>
@@ -322,6 +399,7 @@ const handleExport = () => {
           v-model="dateTo"
           type="date"
           class="w-40"
+          placeholder="To"
         />
 
         <USelect
@@ -330,14 +408,6 @@ const handleExport = () => {
           value-key="value"
           placeholder="Filter by employee"
           class="min-w-[200px]"
-        />
-
-        <USelect
-          v-model="statusFilter"
-          :items="statusOptions"
-          value-key="value"
-          placeholder="Filter by status"
-          class="min-w-[150px]"
         />
 
         <UButton
@@ -366,9 +436,16 @@ const handleExport = () => {
           td: 'border-b border-default',
           separator: 'h-0'
         }"
-      />
+      >
+        <template #empty-state>
+          <div class="flex flex-col items-center justify-center py-12 gap-3 text-muted">
+            <UIcon name="i-lucide-database" class="w-8 h-8" />
+            <span class="text-sm">No attendance records found</span>
+          </div>
+        </template>
+      </UTable>
 
-      <div class="flex items-center justify-between gap-3 border-t border-default pt-4 mt-auto">
+      <div v-if="!loading && attendances.length > 0" class="flex items-center justify-between gap-3 border-t border-default pt-4 mt-auto">
         <div class="text-sm text-muted">
           Showing {{ table?.tableApi?.getFilteredRowModel().rows.length || 0 }} records
         </div>

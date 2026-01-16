@@ -1,10 +1,11 @@
 {
     "type": "module",
     "scripts": {
-        "dev": "concurrently \"cd backend && php -S localhost:8000 -t public\" \"cd frontend && npm run dev\"",
+        "dev": "concurrently \"cd backend && php -S localhost:8000 -t public\" \"cd frontend && npm run dev --host localhost\"",
         "build": "cd frontend && npm run build",
         "generate": "cd frontend && npm run generate",
-        "deploy": "node deploy.js"
+        "deploy": "node deploy.js",
+        "start": "php -S 0.0.0.0:8000 -t backend/public backend/serve.php"
     },
     "devDependencies": {
         "concurrently": "^8.0.0"

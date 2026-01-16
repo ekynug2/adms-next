@@ -22,6 +22,7 @@ const searchQuery = ref('')
 const isAddModalOpen = ref(false)
 const isEditModalOpen = ref(false)
 const isDeleteModalOpen = ref(false)
+const isBatchDeleteModalOpen = ref(false)
 const selectedDepartment = ref<Department | null>(null)
 const rowSelection = ref({})
 
@@ -226,7 +227,7 @@ const openAddModal = () => {
 const openEditModal = (department: Department) => {
   selectedDepartment.value = department
   form.name = department.name
-  form.code = department.code || ''
+  form.code = department.code ?? ''
   form.parent_id = department.parent_id
   isEditModalOpen.value = true
 }
@@ -295,6 +296,35 @@ const handleDelete = async () => {
     })
   }
 }
+
+const handleBatchDelete = () => {
+    isBatchDeleteModalOpen.value = true
+}
+
+const confirmBatchDelete = async () => {
+  const selectedRows = table.value?.tableApi?.getFilteredSelectedRowModel().rows
+  if (!selectedRows || selectedRows.length === 0) return
+
+  const ids = selectedRows.map(row => row.original.id)
+
+  try {
+    await api.deleteDepartments(ids)
+    toast.add({
+      title: 'Success',
+      description: `${ids.length} departments deleted successfully`,
+      color: 'success'
+    })
+    isBatchDeleteModalOpen.value = false
+    rowSelection.value = {} // Clear selection
+    fetchDepartments()
+  } catch (error) {
+    toast.add({
+      title: 'Error',
+      description: 'Failed to delete departments',
+      color: 'error'
+    })
+  }
+}
 </script>
 
 <template>
@@ -303,7 +333,7 @@ const handleDelete = async () => {
       <UDashboardNavbar title="Departments">
         <template #leading>
           <UDashboardSidebarCollapse />
-        </template>
+</template>
 
         <template #right>
           <UButton
@@ -312,9 +342,9 @@ const handleDelete = async () => {
             color="primary"
             @click="openAddModal"
           />
-        </template>
+</template>
       </UDashboardNavbar>
-    </template>
+</template>
 
     <template #body>
       <div class="flex flex-wrap items-center justify-between gap-1.5 mb-4">
@@ -332,12 +362,13 @@ const handleDelete = async () => {
             color="error"
             variant="subtle"
             icon="i-lucide-trash"
+            @click="handleBatchDelete"
           >
             <template #trailing>
               <UKbd>
                 {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}
               </UKbd>
-            </template>
+</template>
           </UButton>
         </div>
       </div>
@@ -378,7 +409,7 @@ const handleDelete = async () => {
           />
         </div>
       </div>
-    </template>
+</template>
   </UDashboardPanel>
 
   <!-- Add Modal -->
@@ -395,7 +426,7 @@ const handleDelete = async () => {
               @click="isAddModalOpen = false"
             />
           </div>
-        </template>
+</template>
 
         <div class="space-y-4">
           <UFormField label="Department Name" required>
@@ -430,9 +461,9 @@ const handleDelete = async () => {
               @click="handleAdd"
             />
           </div>
-        </template>
+</template>
       </UCard>
-    </template>
+</template>
   </UModal>
 
   <!-- Edit Modal -->
@@ -449,7 +480,7 @@ const handleDelete = async () => {
               @click="isEditModalOpen = false"
             />
           </div>
-        </template>
+</template>
 
         <div class="space-y-4">
           <UFormField label="Department Name" required>
@@ -484,9 +515,9 @@ const handleDelete = async () => {
               @click="handleEdit"
             />
           </div>
-        </template>
+</template>
       </UCard>
-    </template>
+</template>
   </UModal>
 
   <!-- Delete Modal -->
@@ -500,7 +531,7 @@ const handleDelete = async () => {
             </div>
             <h3 class="text-lg font-semibold">Delete Department</h3>
           </div>
-        </template>
+</template>
 
         <p class="text-muted">
           Are you sure you want to delete department <strong>{{ selectedDepartment?.name }}</strong>?
@@ -519,6 +550,41 @@ const handleDelete = async () => {
               label="Delete"
               color="error"
               @click="handleDelete"
+            />
+          </div>
+</template>
+      </UCard>
+</template>
+  </UModal>
+  <UModal v-model:open="isBatchDeleteModalOpen">
+    <template #content>
+      <UCard>
+        <template #header>
+          <div class="flex items-center gap-3">
+            <div class="p-2 bg-error/10 rounded-full">
+              <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-error" />
+            </div>
+            <h3 class="text-lg font-semibold">Delete Selected Departments</h3>
+          </div>
+        </template>
+
+        <p class="text-muted">
+          Are you sure you want to delete <strong>{{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}</strong> departments?
+          This will also un-assign all devices from these departments.
+        </p>
+
+        <template #footer>
+          <div class="flex justify-end gap-2">
+            <UButton
+              label="Cancel"
+              color="neutral"
+              variant="outline"
+              @click="isBatchDeleteModalOpen = false"
+            />
+            <UButton
+              label="Delete All"
+              color="error"
+              @click="confirmBatchDelete"
             />
           </div>
         </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import type { Employee } from '~/types/models'
+import type { Employee, Position } from '~/types/models'
 import { getPaginationRowModel } from '@tanstack/table-core'
 import type { Row } from '@tanstack/table-core'
 
@@ -19,11 +19,23 @@ definePageMeta({ middleware: ['auth'] })
 // State
 const loading = ref(true)
 const employees = ref<Employee[]>([])
-const positions = ref<{ id: number; name: string }[]>([])
+const positions = ref<Position[]>([])
 const searchQuery = ref('')
+const filterGender = ref<string | undefined>(undefined)
+const filterPosition = ref<number | undefined>(undefined)
+const filterPrivilege = ref<number | undefined>(undefined)
 const isAddModalOpen = ref(false)
 const isEditModalOpen = ref(false)
+
+const resetFilters = () => {
+  filterGender.value = undefined
+  filterPosition.value = undefined
+  filterPrivilege.value = undefined
+  showDeleted.value = false
+}
 const isDeleteModalOpen = ref(false)
+const isBatchDeleteModalOpen = ref(false)
+const showDeleted = ref(false)
 const selectedEmployee = ref<Employee | null>(null)
 const rowSelection = ref({})
 
@@ -43,7 +55,13 @@ const form = reactive({
 const fetchEmployees = async () => {
   loading.value = true
   try {
-    employees.value = await api.getEmployees({ search: searchQuery.value })
+    employees.value = await api.getEmployees({
+      search: searchQuery.value,
+      with_deleted: showDeleted.value,
+      gender: filterGender.value || undefined,
+      position_id: filterPosition.value || undefined,
+      device_privilege: filterPrivilege.value || undefined
+    })
   } catch (error) {
     console.error('Failed to fetch employees:', error)
     toast.add({
@@ -71,6 +89,10 @@ onMounted(() => {
 
 // Watch search
 watch(searchQuery, () => {
+  fetchEmployees()
+})
+
+watch([showDeleted, filterGender, filterPosition, filterPrivilege], () => {
   fetchEmployees()
 })
 
@@ -189,7 +211,9 @@ const columns: TableColumn<Employee>[] = [
     cell: ({ row }) => {
       const fullName = `${row.original.first_name} ${row.original.last_name || ''}`.trim()
       const initials = fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-      return h('div', { class: 'flex items-center gap-3' }, [
+      const isActive = row.original.is_active !== 0
+      
+      return h('div', { class: ['flex items-center gap-3', !isActive && 'opacity-60'] }, [
         h(UAvatar, {
           src: row.original.photo_path ? `/storage/${row.original.photo_path}` : undefined,
           alt: fullName,
@@ -197,7 +221,10 @@ const columns: TableColumn<Employee>[] = [
           size: 'sm'
         }),
         h('div', {}, [
-          h('p', { class: 'font-medium text-highlighted' }, fullName),
+          h('div', { class: 'flex items-center gap-2' }, [
+            h('p', { class: 'font-medium text-highlighted' }, fullName),
+            !isActive && h(UBadge, { color: 'error', variant: 'subtle', size: 'xs' }, () => 'Deleted')
+          ]),
           h('p', { class: 'text-xs text-muted' }, row.original.position?.name || '-')
         ])
       ])
@@ -360,6 +387,35 @@ const handleDelete = async () => {
   }
 }
 
+const handleBatchDelete = () => {
+    isBatchDeleteModalOpen.value = true
+}
+
+const confirmBatchDelete = async () => {
+  const selectedRows = table.value?.tableApi?.getFilteredSelectedRowModel().rows
+  if (!selectedRows || selectedRows.length === 0) return
+
+  const ids = selectedRows.map(row => row.original.id)
+
+  try {
+    await api.deleteEmployees(ids)
+    toast.add({
+      title: 'Success',
+      description: `${ids.length} employees deleted successfully`,
+      color: 'success'
+    })
+    isBatchDeleteModalOpen.value = false
+    rowSelection.value = {} // Clear selection
+    fetchEmployees()
+  } catch (error) {
+    toast.add({
+      title: 'Error',
+      description: 'Failed to delete employees',
+      color: 'error'
+    })
+  }
+}
+
 // Position items for select
 const positionItems = computed(() => 
   positions.value.map(p => ({ label: p.name, value: p.id }))
@@ -394,20 +450,79 @@ const positionItems = computed(() =>
           placeholder="Search employees..."
         />
 
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center gap-2">
           <UButton
             v-if="table?.tableApi?.getFilteredSelectedRowModel().rows.length"
             label="Delete Selected"
             color="error"
             variant="subtle"
             icon="i-lucide-trash"
+            @click="handleBatchDelete"
           >
             <template #trailing>
-              <UKbd>
+              <UBadge color="error" variant="solid" size="xs" :ui="{ rounded: 'rounded-full' }">
                 {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}
-              </UKbd>
+              </UBadge>
             </template>
           </UButton>
+
+          <UPopover :popper="{ placement: 'bottom-end' }">
+            <UButton
+              icon="i-lucide-filter"
+              label="Filters"
+              color="white"
+              trailing-icon="i-lucide-chevron-down"
+            />
+            <template #content>
+              <div class="p-4 flex flex-col gap-3 min-w-[200px]">
+                <div class="flex items-center justify-between">
+                  <span class="font-medium text-gray-900">Filters</span>
+                  <UButton
+                    size="xs"
+                    color="primary"
+                    variant="ghost"
+                    label="Reset"
+                    @click="resetFilters"
+                  />
+                </div>
+
+                <USelect
+                  v-model="filterGender"
+                  placeholder="Gender"
+                  :items="[
+                    { label: 'All', value: undefined },
+                    ...genderOptions
+                  ]"
+                  value-key="value"
+                />
+
+                <USelect
+                  v-model="filterPosition"
+                  placeholder="Position"
+                  :items="[
+                    { label: 'All', value: undefined },
+                    ...positionItems
+                  ]"
+                  value-key="value"
+                />
+
+                <USelect
+                  v-model="filterPrivilege"
+                  placeholder="Privilege"
+                  :items="[
+                    { label: 'All', value: undefined },
+                    ...privilegeOptions
+                  ]"
+                  value-key="value"
+                />
+
+                <div class="border-t pt-3 flex items-center justify-between">
+                  <span class="text-sm text-gray-500">{{ showDeleted ? 'Show Deleted' : 'Active Only' }}</span>
+                  <USwitch v-model="showDeleted" />
+                </div>
+              </div>
+            </template>
+          </UPopover>
         </div>
       </div>
 
@@ -662,6 +777,43 @@ const positionItems = computed(() =>
               label="Delete"
               color="error"
               @click="handleDelete"
+            />
+          </div>
+        </template>
+      </UCard>
+    </template>
+  </UModal>
+
+  
+  <UModal v-model:open="isBatchDeleteModalOpen">
+    <template #content>
+      <UCard>
+        <template #header>
+          <div class="flex items-center gap-3">
+            <div class="p-2 bg-error/10 rounded-full">
+              <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-error" />
+            </div>
+            <h3 class="text-lg font-semibold">Delete Selected Employees</h3>
+          </div>
+        </template>
+
+        <p class="text-muted">
+          Are you sure you want to delete <strong>{{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}</strong> employees?
+          This will set them as inactive.
+        </p>
+
+        <template #footer>
+          <div class="flex justify-end gap-2">
+            <UButton
+              label="Cancel"
+              color="neutral"
+              variant="outline"
+              @click="isBatchDeleteModalOpen = false"
+            />
+            <UButton
+              label="Delete All"
+              color="error"
+              @click="confirmBatchDelete"
             />
           </div>
         </template>

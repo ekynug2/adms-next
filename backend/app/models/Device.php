@@ -4,7 +4,8 @@ namespace App\Models;
 require_once __DIR__ . '/../core/Model.php';
 use Model;
 
-class Device extends Model {
+class Device extends Model
+{
     protected $table = 'devices';
     protected $fillable = [
         'sn',
@@ -19,10 +20,19 @@ class Device extends Model {
         'fp_count',
         'face_count',
         'transaction_count',
-        'department_id'
+        'department_id',
+        'trans_times',
+        'trans_interval',
+        'log_stamp',
+        'op_stamp',
+        'photo_stamp',
+        'timezone',
+        'realtime',
+        'delay'
     ];
 
-    public function department() {
+    public function department()
+    {
         return $this->belongsTo(\App\Models\Department::class, 'department_id');
     }
 }

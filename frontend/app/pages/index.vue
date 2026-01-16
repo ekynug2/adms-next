@@ -85,33 +85,7 @@ const statCards = computed(() => [
   }
 ])
 
-// Quick actions
-const quickActions = [
-  {
-    label: 'Add Employee',
-    icon: 'i-lucide-user-plus',
-    color: 'primary',
-    to: '/employees'
-  },
-  {
-    label: 'View Attendance',
-    icon: 'i-lucide-calendar',
-    color: 'info',
-    to: '/attendance'
-  },
-  {
-    label: 'Manage Devices',
-    icon: 'i-lucide-monitor',
-    color: 'success',
-    to: '/devices'
-  },
-  {
-    label: 'View Logs',
-    icon: 'i-lucide-file-text',
-    color: 'warning',
-    to: '/audit-logs'
-  }
-]
+
 
 // Format time helper
 const formatTime = (timestamp?: string) => {
@@ -190,38 +164,11 @@ const refreshData = () => {
         </NuxtLink>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Quick Actions -->
-        <div class="lg:col-span-1">
-          <UCard>
-            <template #header>
-              <h3 class="font-semibold flex items-center gap-2">
-                <UIcon name="i-lucide-zap" class="w-5 h-5 text-warning" />
-                Quick Actions
-              </h3>
-            </template>
+      <div class="grid grid-cols-1 gap-6">
 
-            <div class="space-y-2">
-              <NuxtLink
-                v-for="action in quickActions"
-                :key="action.label"
-                :to="action.to"
-                class="flex items-center gap-3 p-3 rounded-lg hover:bg-elevated transition-colors group"
-              >
-                <div class="p-2 rounded-lg bg-default group-hover:bg-primary/10 transition-colors">
-                  <UIcon :name="action.icon" class="w-5 h-5 text-muted group-hover:text-primary" />
-                </div>
-                <span class="font-medium group-hover:text-primary transition-colors">
-                  {{ action.label }}
-                </span>
-                <UIcon name="i-lucide-chevron-right" class="w-4 h-4 text-muted ml-auto" />
-              </NuxtLink>
-            </div>
-          </UCard>
-        </div>
 
         <!-- Recent Activity -->
-        <div class="lg:col-span-2">
+        <div class="col-span-1">
           <UCard>
             <template #header>
               <div class="flex items-center justify-between">
